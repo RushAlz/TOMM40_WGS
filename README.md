@@ -23,7 +23,32 @@ The repeat length is typically categorized into three classes:
 
 ### Software Dependencies
 
-- **Conda**: install via [Miniforge](https://conda-forge.org/download/) (recommended) 
+- **Pixi** (recommended for running from the repository): install via [pixi.sh](https://pixi.sh). Pixi installs Snakemake and every tool from the lock file (`pixi.lock`), on Linux and macOS (Intel and Apple Silicon).
+- **Conda**: install via [Miniforge](https://conda-forge.org/download/), for the bioconda package or per-rule conda environments.
+
+### Run with pixi (recommended)
+```bash
+git clone https://github.com/RushAlz/TOMM40_WGS.git
+cd TOMM40_WGS
+
+# Run the pipeline (the first run installs the environments)
+pixi run tomm40 --input_wgs "/path/to/*.cram" --ref_fasta GRCh38.fa --cores 4
+
+# Run all tests
+pixi run test
+```
+
+`pixi run test` downloads about 200 MB of 1000 Genomes data (chromosome 19 of each reference and the TOMM40 region of HG00096 and NA12878) into `tests/e2e_data/` and runs:
+
+- unit tests of the poly-T k-mer counter (`tests/test_count_polyT.py`)
+- the pipeline on GRCh38 CRAMs with each input mode (glob, single file, sample table, config file), on b37 BAMs, and on the same BAMs renamed to `chr19` for the GRCh37 and hg19 builds, plus checks that bad inputs are rejected (`tests/run_e2e.sh`)
+- a comparison of the pipeline's k-mer counts with the original STRling plus Jellyfish method (`tests/strling/compare_strling.sh`)
+
+### STRling on macOS
+
+Bioconda ships STRling only for Linux. `pixi run -e strling build-strling` builds STRling 0.6.0 from source into the `strling` pixi environment on Linux or macOS, after which `pixi run -e strling strling ...` works. The build uses Nim's `refc` memory manager and fixes a CRAM query bug in hts-nim that returns no reads from CRAM files with htslib 1.25 (1.21 and 1.22 are not affected) (see `tests/strling/build_strling.sh`). The pipeline itself does not need STRling.
+
+`pixi run tomm40` calls the `TOMM40_WGS` launcher with `--pixi`, so every rule uses the locked pixi environments instead of creating conda environments at run time. It runs in the folder you call it from (use `pixi run --manifest-path /path/to/TOMM40_WGS/pixi.toml tomm40 ...` from a data folder).
 
 ### Install with bioconda 
 ```bash
@@ -36,7 +61,7 @@ Use the `TOMM40_WGS` launcher script to run the pipeline with minimal setup.
 ```bash
 conda config --set channel_priority strict
 conda create -y -n TOMM40_WGS_env -c conda-forge -c bioconda \
-snakemake==9.3.0 samtools==1.21 pandas==2.2.3
+"snakemake>=9.27" samtools pandas
 conda activate TOMM40_WGS_env
 ```
 
@@ -94,7 +119,7 @@ source "${HOME}/conda/etc/profile.d/conda.sh"
 # Skip if already created
 conda config --set channel_priority strict
 conda create -y -n TOMM40_WGS_env -c conda-forge -c bioconda \
-snakemake==9.3.0 samtools==1.21 pandas==2.2.3
+"snakemake>=9.27" samtools pandas
 conda activate TOMM40_WGS_env
 ```
 
@@ -190,12 +215,12 @@ cat results_b37/predictions/tomm40_predictions_summary.tsv | column -t
 
 The pipeline performs the following steps for each input sample:
 
-1. **Subset CRAM/BAM** to the TOMM40 region
+1. **Subset CRAM/BAM** to the TOMM40 region (written as a temporary BAM)
 2. **STR genotyping** using:
-   - HipSTR
+   - HipSTR (reported in the outputs, not used by the prediction model; HipSTR skips the locus when too few reads are informative for its stutter model, leaving a VCF without a call)
    - GangSTR
    - ExpansionHunter
-3. **K-mer extraction** from poly-T region using Jellyfish
+3. **Poly-T k-mer counts** (k = 3 to 50) from the primary reads of the TOMM40 subset (`scripts/count_polyT.py`; same counts as the earlier STRling plus Jellyfish steps, in one pass)
 4. **Feature processing** using R scripts
 5. **ML-based prediction** of repeat lengths and TOMM40 genotype class
 6. **Aggregate predictions** into a summary table
@@ -250,7 +275,7 @@ Supported builds include:
 Each sample generates:
 
 - `results/GangSTR/`, `HipSTR/`, `ExpansionHunter/`: Genotyping VCFs for each STR tool
-- `results/jellyfish/{sample}.polyT_kmer.txt`: k-mer counts 
+- `results/jellyfish/{sample}/{sample}.polyT_kmer.txt`: poly-T k-mer counts
 - `results/features/{sample}_features.txt`: Combined features for ML
 - `results/predictions/{sample}.tomm40_prediction.txt`: Length/genotype predictions for {sample}
 - `results/predictions/tomm40_predictions_summary.tsv`: Combined summary

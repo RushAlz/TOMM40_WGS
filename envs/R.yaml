@@ -1,9 +1,8 @@
 channels:
     - conda-forge
 dependencies:
-    - r-vcfr
     - r-optparse
-    - r-mlr
+    - r-vcfr
     - r-dplyr
     - r-tidyr
     - r-purrr
@@ -14,4 +13,4 @@ dependencies:
     - r-tibble
     - r-parsnip
     - r-tidymodels
-    - r-xgboost =1.7.6
+    - r-nnet

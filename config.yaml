@@ -1,7 +1,7 @@
 # Choose one of the following inputs
 
 # 1. Use this for automatic file discovery via glob
-input_glob: "input/R1708627_00246264.h38.cram"
+input_glob: "input/*.cram"
 
 # 2. Or provide a table of samples and their input files (columns mush be sample_id, path)
 input_table: ""  # e.g., "samples.tsv"

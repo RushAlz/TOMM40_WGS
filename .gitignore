@@ -3,3 +3,12 @@ results
 bioconda-recipes/
 dist/
 tomm40_wgs.egg-info
+
+# pixi environments
+.pixi/
+# end-to-end test data
+tests/e2e_data/
+__pycache__/
+
+# participant ID mapping (never commit)
+private/
