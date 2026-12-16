@@ -1,0 +1,9 @@
+channels:
+    - conda-forge
+dependencies:
+    # resources/model_fit.RData was trained with xgboost 1.7.6 (R 4.3 builds only)
+    - r-xgboost =1.7.6
+    - r-mlr
+    - r-optparse
+    - r-dplyr
+    - r-tidyr

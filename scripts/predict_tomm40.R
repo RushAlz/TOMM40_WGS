@@ -75,7 +75,6 @@ predict_outcome <- function(model_fit, ds, param){
 
 # Perform prediction using the pre-trained mlr model.
 pred <- predict_outcome(model_fit = model_fit$model_fit, ds = features_df, param = param)
-predict_outcome(model_fit$model_fit,ds %>% mutate(z=0),param)
 
 # Convert predictions to a data frame.
 pred_df <- as.data.frame(pred$data)

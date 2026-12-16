@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # TOMM40_WGS: Genotyping TOMM40'523 Poly-T Polymorphisms Using Whole-Genome Sequencing
 
 # Function: Print a help message
@@ -18,6 +18,7 @@ display_help() {
   echo "   --genome_build            Genome build."
   echo "   --output_dir              Output directory."
   echo "   --cores                   Number of cores to use (default: 1)."
+  echo "   --pixi                    Use the pixi environments (pixi.toml) instead of per-rule conda envs."
   echo ""
   echo "Useful Snakemake parameters:"
   echo "   --conda-create-envs-only  Only creates the job-specific conda environments then exits"
@@ -90,11 +91,10 @@ CONFIGFILE="$CONFIGFILE_DEFAULT" # Only default we keep
 CORES="1"
 EXTRA_PARAMS=""
 
-# Track which parameters were explicitly set by the user
-declare -A EXPLICIT_PARAMS
-EXPLICIT_PARAMS["ref_fasta"]=0
-EXPLICIT_PARAMS["genome_build"]=0
-EXPLICIT_PARAMS["output_dir"]=0
+REF_FASTA=""
+GENOME_BUILD=""
+OUTPUT_DIR=""
+SDM="--use-conda"
 
 # --- Parse Command Line Arguments --- #
 while [[ $# -gt 0 ]]; do
@@ -102,12 +102,10 @@ while [[ $# -gt 0 ]]; do
     --input_wgs)
       if [[ -z "$2" || "$2" == --* ]]; then error_exit "Missing value for parameter: $1"; fi
       INPUT_WGS="$2"
-      EXPLICIT_PARAMS["input_wgs"]=1
       shift 2 ;;
     --input_table)
       if [[ -z "$2" || "$2" == --* ]]; then error_exit "Missing value for parameter: $1"; fi
       INPUT_TABLE="$2"
-      EXPLICIT_PARAMS["input_table"]=1
       shift 2 ;;
     --configfile)
       if [[ -z "$2" || "$2" == --* ]]; then error_exit "Missing value for parameter: $1"; fi
@@ -116,23 +114,25 @@ while [[ $# -gt 0 ]]; do
     --ref_fasta)
       if [[ -z "$2" || "$2" == --* ]]; then error_exit "Missing value for parameter: $1"; fi
       REF_FASTA="$2"
-      EXPLICIT_PARAMS["ref_fasta"]=1
       shift 2 ;;
     --genome_build)
       if [[ -z "$2" || "$2" == --* ]]; then error_exit "Missing value for parameter: $1"; fi
       GENOME_BUILD="$2"
-      EXPLICIT_PARAMS["genome_build"]=1
       shift 2 ;;
     --output_dir)
       if [[ -z "$2" || "$2" == --* ]]; then error_exit "Missing value for parameter: $1"; fi
       OUTPUT_DIR="$2"
-      EXPLICIT_PARAMS["output_dir"]=1
       shift 2 ;;
     --cores)
       if [[ -z "$2" || "$2" == --* ]]; then error_exit "Missing value for parameter: $1"; fi
       if ! [[ "$2" =~ ^[0-9]+$ ]]; then error_exit "Cores must be a positive integer: $2"; fi
       CORES="$2"
       shift 2 ;;
+    --pixi)
+      # Tools come from the pixi environments (pixi.toml) instead of per-rule conda envs
+      SDM=""
+      CONFIG_PIXI=1
+      shift ;;
     --help|-h)
       display_help ;;
     *)
@@ -187,27 +187,27 @@ fi
 CONFIG_PARAMS=""
 
 # Only add parameters explicitly set by the user
-if [[ ${EXPLICIT_PARAMS["input_table"]} -eq 1 ]]; then
+if [[ -n "$INPUT_TABLE" ]]; then
   CONFIG_PARAMS="$CONFIG_PARAMS input_table=\"$INPUT_TABLE\""
-elif [[ ${EXPLICIT_PARAMS["input_wgs"]} -eq 1 ]]; then
-  if [[ "$INPUT_WGS" == *\** || "$INPUT_WGS" == *\?* ]]; then
-    CONFIG_PARAMS="$CONFIG_PARAMS input_glob=\"$INPUT_WGS\""
-  else
-    CONFIG_PARAMS="$CONFIG_PARAMS input_glob=\"$INPUT_WGS\""
-  fi
+elif [[ -n "$INPUT_WGS" ]]; then
+  CONFIG_PARAMS="$CONFIG_PARAMS input_glob=\"$INPUT_WGS\""
 fi
 
 # Add other explicitly set parameters
-if [[ ${EXPLICIT_PARAMS["ref_fasta"]} -eq 1 ]]; then
+if [[ -n "$REF_FASTA" ]]; then
   CONFIG_PARAMS="$CONFIG_PARAMS ref_fasta=\"$REF_FASTA\""
 fi
-if [[ ${EXPLICIT_PARAMS["genome_build"]} -eq 1 ]]; then
+if [[ -n "$GENOME_BUILD" ]]; then
   CONFIG_PARAMS="$CONFIG_PARAMS genome_build=\"$GENOME_BUILD\""
 fi
-if [[ ${EXPLICIT_PARAMS["output_dir"]} -eq 1 ]]; then
+if [[ -n "$OUTPUT_DIR" ]]; then
   CONFIG_PARAMS="$CONFIG_PARAMS output_dir=\"$OUTPUT_DIR\""
   # Create output directory if explicitly specified
   mkdir -p "$OUTPUT_DIR" || error_exit "Failed to create output directory: $OUTPUT_DIR"
+fi
+
+if [[ -n "$CONFIG_PIXI" ]]; then
+  CONFIG_PARAMS="$CONFIG_PARAMS pixi=True"
 fi
 
 # Add config parameters if any exist
@@ -215,8 +215,8 @@ if [[ -n "$CONFIG_PARAMS" ]]; then
   SNAKEMAKE_CMD="$SNAKEMAKE_CMD --config $CONFIG_PARAMS"
 fi
 
-# Add cores and use-conda
-SNAKEMAKE_CMD="$SNAKEMAKE_CMD --cores $CORES --use-conda"
+# Add cores and software deployment (per-rule conda envs unless --pixi)
+SNAKEMAKE_CMD="$SNAKEMAKE_CMD --cores $CORES $SDM"
 
 # Add any extra parameters
 if [[ -n "$EXTRA_PARAMS" ]]; then

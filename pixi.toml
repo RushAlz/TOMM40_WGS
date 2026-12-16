@@ -1,0 +1,55 @@
+[workspace]
+name = "TOMM40_WGS"
+description = "Genotyping TOMM40'523 poly-T polymorphisms from whole-genome sequencing"
+channels = ["conda-forge", "bioconda"]
+platforms = ["linux-64", "osx-64", "osx-arm64"]
+
+# default environment: Snakemake, samtools and the STR callers
+[dependencies]
+snakemake = ">=9.27"
+python = ">=3.12"
+pandas = "*"
+samtools = "*"
+htslib = "*"
+expansionhunter = "*"
+gangstr = "*"
+hipstr = "*"
+
+# The R steps run in their own environments (see envs/R.yaml and envs/R_predict.yaml).
+# predict_tomm40.R needs r-xgboost 1.7.6, the version the shipped model
+# (resources/model_fit.RData) was trained with, and that build only exists for R 4.3.
+# vcfR has no R 4.3 build for osx-arm64, so feature processing gets current R.
+[feature.r-features.dependencies]
+r-base = "*"
+r-optparse = "*"
+r-vcfr = "*"
+r-dplyr = "*"
+r-tidyr = "*"
+r-purrr = "*"
+r-reshape2 = "*"
+"r-data.table" = "*"
+r-readr = "*"
+r-stringr = "*"
+r-tibble = "*"
+r-parsnip = "*"
+r-tidymodels = "*"
+r-nnet = "*"
+
+[feature.r-predict.dependencies]
+r-base = "*"
+r-optparse = "*"
+r-mlr = "*"
+r-dplyr = "*"
+r-tidyr = "*"
+r-xgboost = "1.7.6.*"
+
+[environments]
+r-features = { features = ["r-features"], no-default-feature = true }
+r-predict = { features = ["r-predict"], no-default-feature = true }
+
+[tasks]
+install-all = "pixi install --all"
+# Run the pipeline with the pixi environments (no per-rule conda envs)
+tomm40 = { cmd = "cd \"$INIT_CWD\" && \"$PIXI_PROJECT_ROOT/TOMM40_WGS\" --pixi", depends-on = ["install-all"] }
+test-unit = "python -m unittest discover -s tests -v"
+test = { cmd = "bash tests/run_e2e.sh", depends-on = ["test-unit", "install-all"] }
