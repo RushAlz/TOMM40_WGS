@@ -9,3 +9,6 @@ tomm40_wgs.egg-info
 # end-to-end test data
 tests/e2e_data/
 __pycache__/
+
+# participant ID mapping (never commit)
+private/

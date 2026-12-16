@@ -51,7 +51,7 @@ if genome_build not in region_mapping:
 def pixi_env(name):
     return f"pixi run --frozen --manifest-path {SNAKEDIR}pixi.toml -e {name} " if config.get("pixi") else ""
 
-SUBSET = OUTPUTDIR + "/{sample}/{sample}." + genome_build + ".TOMM40.cram"
+SUBSET = OUTPUTDIR + "/{sample}/{sample}." + genome_build + ".TOMM40.bam"
 
 def cram_lookup(wildcards):
     return sample_dict[wildcards.sample]
@@ -68,8 +68,8 @@ rule all:
 
 rule subset_cram:
     output:
-        cram=temp(SUBSET),
-        index=temp(SUBSET + ".crai")
+        bam=temp(SUBSET),
+        index=temp(SUBSET + ".bai")
     input:
         cram=cram_lookup,
         ref_fasta=config["ref_fasta"]
@@ -82,17 +82,18 @@ rule subset_cram:
         SNAKEDIR + "envs/samtools.yaml"
     shell:
         """
-        # CRAM 3.0: HipSTR/GangSTR/ExpansionHunter use older htslib builds that cannot read CRAM 3.1 (the default since htslib 1.22)
-        samtools view -@ {threads} -h -T {input.ref_fasta} -O cram,version=3.0 -o {output.cram} {input.cram} {params.region} 2> {log}
-        samtools index {output.cram} 2>> {log}
+        # BAM, not CRAM: the HipSTR/GangSTR/ExpansionHunter builds use older htslib versions that
+        # cannot read CRAM 3.1 (samtools >= 1.22 default) and fail on some CRAM 3.0 slices
+        samtools view -@ {threads} -h -T {input.ref_fasta} -b -o {output.bam} {input.cram} {params.region} 2> {log}
+        samtools index {output.bam} 2>> {log}
         """
 
 rule hipstr:
     output:
         vcf=OUTPUTDIR + "/HipSTR/{sample}.TOMM40polyT.maxflankindel09.vcf.gz"
     input:
-        cram=SUBSET,
-        index=SUBSET + ".crai",
+        bam=SUBSET,
+        index=SUBSET + ".bai",
         fasta=config["ref_fasta"],
         bed=SNAKEDIR + "resources/HipSTR.tomm40." + genome_build + ".bed"
     log:
@@ -104,7 +105,7 @@ rule hipstr:
     shell:
         """
         HipSTR \
-            --bams {input.cram} \
+            --bams {input.bam} \
             --fasta {input.fasta} \
             --regions {input.bed} \
             --str-vcf {output.vcf} \
@@ -120,8 +121,8 @@ rule polyT_kmer:
     output:
         kmer_count=OUTPUTDIR + "/jellyfish/{sample}/{sample}.polyT_kmer.txt"
     input:
-        cram=SUBSET,
-        index=SUBSET + ".crai",
+        bam=SUBSET,
+        index=SUBSET + ".bai",
         ref_fasta=config["ref_fasta"],
         script=SNAKEDIR + "scripts/count_polyT.py"
     log:
@@ -131,7 +132,7 @@ rule polyT_kmer:
     shell:
         """
         set -o pipefail
-        samtools fasta --reference {input.ref_fasta} -F 0x900 {input.cram} 2> {log} \
+        samtools fasta --reference {input.ref_fasta} -F 0x900 {input.bam} 2> {log} \
             | python {input.script} > {output.kmer_count} 2>> {log}
         """
 
@@ -139,8 +140,8 @@ rule expansion_hunter:
     output:
         OUTPUTDIR + "/ExpansionHunter/{sample}/{sample}.expansionHunter.vcf"
     input:
-        cram=SUBSET,
-        index=SUBSET + ".crai",
+        bam=SUBSET,
+        index=SUBSET + ".bai",
         ref_fasta=config["ref_fasta"],
         expansion_hunter_locus=SNAKEDIR + "resources/expansionHunter.tomm40." + genome_build + ".json"
     log:
@@ -151,7 +152,7 @@ rule expansion_hunter:
         SNAKEDIR + "envs/expansionhunter.yaml"
     shell:
         """
-        ExpansionHunter --reads {input.cram} \
+        ExpansionHunter --reads {input.bam} \
             --reference {input.ref_fasta} \
             --variant-catalog {input.expansion_hunter_locus} \
             --output-prefix {params.prefix} \
@@ -162,8 +163,8 @@ rule gangstr:
     output:
         OUTPUTDIR + "/GangSTR/{sample}/{sample}.GangSTR.vcf"
     input:
-        cram=SUBSET,
-        index=SUBSET + ".crai",
+        bam=SUBSET,
+        index=SUBSET + ".bai",
         ref_fasta=config["ref_fasta"],
         regions=SNAKEDIR + "resources/GangSTR.tomm40." + genome_build + ".bed"
     log:
@@ -174,7 +175,7 @@ rule gangstr:
         SNAKEDIR + "envs/gangstr.yaml"
     shell:
         """
-        GangSTR --bam {input.cram} \
+        GangSTR --bam {input.bam} \
             --ref {input.ref_fasta} \
             --targeted \
             --regions {input.regions} \

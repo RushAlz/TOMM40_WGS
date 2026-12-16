@@ -34,9 +34,19 @@ cd TOMM40_WGS
 # Run the pipeline (the first run installs the environments)
 pixi run tomm40 --input_wgs "/path/to/*.cram" --ref_fasta GRCh38.fa --cores 4
 
-# Run the tests (unit tests plus an end-to-end run on two 1000 Genomes samples)
+# Run all tests
 pixi run test
 ```
+
+`pixi run test` downloads about 200 MB of 1000 Genomes data (chromosome 19 of each reference and the TOMM40 region of HG00096 and NA12878) into `tests/e2e_data/` and runs:
+
+- unit tests of the poly-T k-mer counter (`tests/test_count_polyT.py`)
+- the pipeline on GRCh38 CRAMs with each input mode (glob, single file, sample table, config file), on b37 BAMs, and on the same BAMs renamed to `chr19` for the GRCh37 and hg19 builds, plus checks that bad inputs are rejected (`tests/run_e2e.sh`)
+- a comparison of the pipeline's k-mer counts with the original STRling plus Jellyfish method (`tests/strling/compare_strling.sh`)
+
+### STRling on macOS
+
+Bioconda ships STRling only for Linux. `pixi run -e strling build-strling` builds STRling 0.6.0 from source into the `strling` pixi environment on Linux or macOS, after which `pixi run -e strling strling ...` works. The build uses Nim's `refc` memory manager and fixes a CRAM query bug in hts-nim that returns no reads from CRAM files with htslib 1.25 (1.21 and 1.22 are not affected) (see `tests/strling/build_strling.sh`). The pipeline itself does not need STRling.
 
 `pixi run tomm40` calls the `TOMM40_WGS` launcher with `--pixi`, so every rule uses the locked pixi environments instead of creating conda environments at run time. It runs in the folder you call it from (use `pixi run --manifest-path /path/to/TOMM40_WGS/pixi.toml tomm40 ...` from a data folder).
 
@@ -205,9 +215,9 @@ cat results_b37/predictions/tomm40_predictions_summary.tsv | column -t
 
 The pipeline performs the following steps for each input sample:
 
-1. **Subset CRAM/BAM** to the TOMM40 region
+1. **Subset CRAM/BAM** to the TOMM40 region (written as a temporary BAM)
 2. **STR genotyping** using:
-   - HipSTR (reported in the outputs, not used by the prediction model)
+   - HipSTR (reported in the outputs, not used by the prediction model; HipSTR skips the locus when too few reads are informative for its stutter model, leaving a VCF without a call)
    - GangSTR
    - ExpansionHunter
 3. **Poly-T k-mer counts** (k = 3 to 50) from the primary reads of the TOMM40 subset (`scripts/count_polyT.py`; same counts as the earlier STRling plus Jellyfish steps, in one pass)
